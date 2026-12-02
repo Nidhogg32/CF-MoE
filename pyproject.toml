@@ -1,0 +1,14 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cfmoe"
+version = "0.1.2"
+description = "Decision-aligned credit factorization for mixture-of-experts agents"
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = ["torch>=2.4", "transformers==4.57.6", "safetensors>=0.4.3"]
+
+[tool.setuptools]
+packages = ["cfmoe"]
