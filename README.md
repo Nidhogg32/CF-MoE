@@ -1,17 +1,19 @@
 # CF-MoE
 
-**[Oral] AAAI 2027** · [Paper](https://arxiv.org/abs/2612.16587) · [PDF](https://arxiv.org/pdf/2612.16587) · [Quick start](#quick-start) · [中文说明](#中文说明) · [Citation](#citation)
+**[Oral] AAAI 2027** · [Paper](https://arxiv.org/abs/2612.16587) · [PDF](https://arxiv.org/pdf/2612.16587) · [Quick start](#quick-start) · [Training and inference](#training-and-inference) · [Citation](#citation)
 
 **Decision-Aligned Credit Factorization for Mixture-of-Experts Agents**
 
 Qiwei Zeng, Linhao Wang, Jinghao Lin, Kaixing Zhu, Yixi Tang, Jiawei Li, Zongbo Yu, Yuhao Sun, Shengjie Zhu, Kai Ruan, Hao Wang, Jinman Kim, Lei Bi
 
-A shopping agent can choose the right expert for a product search and still write a poor query. Should both decisions receive the same feedback? In CF-MoE, the router chooses one expert per environment step. That expert generates the entire action. Reinforcement learning assigns a separate signal to each decision.
+A shopping agent can choose the right expert for a product search and still write a poor query. Should the router and the expert both be penalized for that query?
 
-- **Expert selection.** The router learns how well the selected expert performs relative to the average in comparable contexts. With few observations, CF-MoE shrinks the estimate toward that average.
-- **Action generation.** The expert learns from the difference between the action’s training target and the estimated performance of that expert in the same context.
+CF-MoE separates these two decisions. At each environment step, the router selects one expert, and that expert generates the entire action. Each receives a different learning signal:
 
-**[Try the interactive example](https://nidhogg32.github.io/#credit)** to see why the same action can receive negative or positive credit. Adjust the shrinkage parameter while holding the five synthetic observations from the [unit test](tests/test_consistency.py) fixed.
+- **Expert selection.** The router’s signal is the selected expert’s estimated performance minus the average for that context. When observations are scarce, CF-MoE pulls the estimate toward the context average.
+- **Action generation.** The expert’s signal is the action’s training target minus that expert’s estimated performance in the same context.
+
+**[Try the interactive example](https://nidhogg32.github.io/#credit)** ([Chinese version](https://nidhogg32.github.io/?lang=zh#credit)). Adjust the shrinkage parameter to see how the credit for a single action can change sign even when the five observations from the [unit test](tests/test_consistency.py) stay fixed.
 
 See [credit.py](cfmoe/credit.py) for the two signals and [objective.py](cfmoe/objective.py) for the losses that use them.
 
@@ -27,7 +29,7 @@ CF-MoE outperformed PA-MoE in all nine comparisons at the original matched train
 
 ## Quick start
 
-From the repository root, use Python 3.9 or later in a clean environment.
+Use Python 3.9 or later in a clean environment. Run these commands from the repository root:
 
 ```sh
 python3 -m pip install .
@@ -62,42 +64,16 @@ def train(model_path, sft_adapter, benchmark, task_batches, make_env, device="cu
     return policy
 ```
 
-Each batch in `task_batches` must contain at least one task ID, with no duplicates. Each call to `make_env(task_id)` must return a fresh environment with the following methods.
+### Environment interface
+
+Each batch in `task_batches` must contain at least one task ID, with no duplicates. Each call to `make_env(task_id)` must return a fresh environment with two methods:
 
 - `reset()` returns `Observation(prompt_ids, raw_text, rendered_text, category)`. Pass a nonempty, unpadded 1D token tensor, the current observation text, and the prompt with history. BFCL also requires `category`.
 - `step(action_text)` returns `Transition(observation, reward, done, info, raw_after)`. Set `raw_after` to the observation text after the action. Only terminal steps may use `None` for the next observation.
 
-For inference, `cfmoe.inference_action(policy, prompt_ids, benchmark)` returns the expert ID and generated action token IDs. See [rollout.py](cfmoe/rollout.py) for the environment interface and benchmark settings.
+### Inference
 
-## 中文说明
-
-CF-MoE 在每个环境步选择一个专家生成完整动作，分别为专家选择和动作生成分配信用。
-
-例如，购物智能体可能选对了专家，却生成了不合适的检索词。CF-MoE 将所选专家在相似情境下的表现与该情境的平均水平进行比较，用差值更新路由器。样本较少时，专家表现的估计值会向情境均值收缩。专家则根据当前动作的训练目标与该估计值之差来更新。
-
-[交互示例](https://nidhogg32.github.io/?lang=zh#credit)使用[单元测试](tests/test_consistency.py)中的五条模拟记录。保持得分不变，拖动滑块调整收缩强度，就能看到同一个动作的信用如何从负变正。
-
-在论文设定的原始训练预算下，CF-MoE 在三个基准和三种 Qwen3 模型规模组成的九组对比中均优于 PA-MoE。[结果表](#results)列出了三个随机种子的平均提升，单位为百分点。
-
-### 安装
-
-在源码目录安装并运行 CPU 自检。自检使用随机初始化的小型 Qwen3 模型，无需下载预训练权重或基准数据。
-
-```sh
-python3 -m pip install .
-python3 -m cfmoe
-```
-
-### 使用
-
-`model_path` 指向 Qwen3 模型，`sft_adapter` 指向覆盖 Q/K/V/O 和 gate/up/down 投影的 rank-32 PEFT LoRA 适配器。`benchmark` 可取 `bfcl`、`webshop` 或 `alfworld`。
-
-上方的[训练示例](#training-loop)需要自行提供任务批次和环境。每批任务 ID 互不重复。`make_env(task_id)` 每次创建一个独立环境。
-
-- `reset()` 返回 `Observation(prompt_ids, raw_text, rendered_text, category)`。提示 token 为一维无填充序列，两个文本字段分别对应当前原始观测和含历史的提示。BFCL 需要填写 `category`。
-- `step(action_text)` 返回 `Transition(observation, reward, done, info, raw_after)`。`raw_after` 是动作后的原始观测文本。终止步可将 `observation` 设为 `None`。
-
-推理时调用 `cfmoe.inference_action(policy, prompt_ids, benchmark)`，返回专家编号和动作 token。
+Call `cfmoe.inference_action(policy, prompt_ids, benchmark)` to get the selected expert ID and the generated action token IDs. See [rollout.py](cfmoe/rollout.py) for the environment interface and benchmark settings.
 
 ## Citation
 
