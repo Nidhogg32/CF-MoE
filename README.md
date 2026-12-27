@@ -11,6 +11,8 @@ A shopping agent can choose the right expert for a product search and still writ
 - **Expert selection.** The router learns how well the selected expert performs relative to the average in comparable contexts. With few observations, CF-MoE shrinks the estimate toward that average.
 - **Action generation.** The expert learns from the difference between the action’s training target and the estimated performance of that expert in the same context.
 
+**[Try the interactive example](https://nidhogg32.github.io/#credit)** to see why the same action can receive negative or positive credit. Adjust the shrinkage parameter while holding the five synthetic observations from the [unit test](tests/test_consistency.py) fixed.
+
 See [credit.py](cfmoe/credit.py) for the two signals and [objective.py](cfmoe/objective.py) for the losses that use them.
 
 ## Results
@@ -72,6 +74,8 @@ For inference, `cfmoe.inference_action(policy, prompt_ids, benchmark)` returns t
 CF-MoE 在每个环境步选择一个专家生成完整动作，分别为专家选择和动作生成分配信用。
 
 例如，购物智能体可能选对了专家，却生成了不合适的检索词。CF-MoE 将所选专家在相似情境下的表现与该情境的平均水平进行比较，用差值更新路由器。样本较少时，专家表现的估计值会向情境均值收缩。专家则根据当前动作的训练目标与该估计值之差来更新。
+
+[交互示例](https://nidhogg32.github.io/?lang=zh#credit)使用[单元测试](tests/test_consistency.py)中的五条模拟记录。保持得分不变，拖动滑块调整收缩强度，就能看到同一个动作的信用如何从负变正。
 
 在论文设定的原始训练预算下，CF-MoE 在三个基准和三种 Qwen3 模型规模组成的九组对比中均优于 PA-MoE。[结果表](#results)列出了三个随机种子的平均提升，单位为百分点。
 
